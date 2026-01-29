@@ -12,8 +12,8 @@
         }
 
         body {
-            font-family: 'Arial', sans-serif;
-            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0a0a1a 0%, #1a0a2e 50%, #16213e 100%);
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -21,34 +21,52 @@
             min-height: 100vh;
             color: #e0e0e0;
             padding: 20px;
+            overflow-x: hidden;
         }
 
         .container {
-            background: rgba(0, 0, 0, 0.7);
-            border-radius: 15px;
-            padding: 20px;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            background: rgba(0, 0, 0, 0.85);
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8), 0 0 40px rgba(255, 215, 0, 0.1);
             max-width: 1400px;
             width: 100%;
+            border: 1px solid rgba(255, 215, 0, 0.1);
         }
 
         h1 {
             text-align: center;
             margin-bottom: 20px;
             color: #ffd700;
-            font-size: 2.5em;
-            text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+            font-size: 2.8em;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.6), 0 0 40px rgba(255, 215, 0, 0.3);
+            font-weight: 700;
+            letter-spacing: 2px;
         }
 
         .canvas-container {
-            background: radial-gradient(circle, #0a0e27 0%, #000000 100%);
+            background: radial-gradient(circle at 30% 30%, #1a1a3a 0%, #0a0e27 40%, #000000 100%);
             border: 3px solid #ffd700;
-            border-radius: 10px;
+            border-radius: 15px;
             margin-bottom: 20px;
             display: flex;
             justify-content: center;
             align-items: center;
             overflow: hidden;
+            box-shadow: inset 0 0 40px rgba(255, 215, 0, 0.1), 0 0 30px rgba(255, 215, 0, 0.2);
+            position: relative;
+        }
+
+        .canvas-container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: radial-gradient(circle at 50% 50%, transparent 0%, rgba(0,0,0,0.3) 100%);
+            pointer-events: none;
+            border-radius: 15px;
         }
 
         canvas {
@@ -56,6 +74,29 @@
             cursor: crosshair;
             max-width: 100%;
             height: auto;
+            position: relative;
+            z-index: 1;
+        }
+
+        .planet-tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.95);
+            border: 2px solid #ffd700;
+            color: #ffd700;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: bold;
+            pointer-events: none;
+            z-index: 1000;
+            white-space: nowrap;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.4);
+            display: none;
+            font-family: 'Courier New', monospace;
+        }
+
+        .planet-tooltip.visible {
+            display: block;
         }
 
         .controls {
@@ -245,6 +286,7 @@
         
         <div class="canvas-container">
             <canvas id="canvas" width="1200" height="800"></canvas>
+            <div class="planet-tooltip" id="tooltip"></div>
         </div>
 
         <div class="controls">
@@ -339,11 +381,12 @@
         ];
 
         // Initialize planet states
-        const planetStates = planets.map(p => ({ ...p, angle: Math.random() * 360, trail: [] }));
+        const planetStates = planets.map(p => ({ ...p, angle: Math.random() * 360, trail: [], glow: 0 }));
 
         // Canvas setup
         const canvas = document.getElementById('canvas');
         const ctx = canvas.getContext('2d');
+        const tooltip = document.getElementById('tooltip');
 
         // Simulation state
         let state = {
@@ -353,12 +396,55 @@
             paused: false,
             showTrails: false,
             fps: 0,
-            lastTime: Date.now()
+            lastTime: Date.now(),
+            mouseX: 0,
+            mouseY: 0,
+            hoveredPlanet: null
         };
 
         // Constants
         const SUN_SIZE = 20;
         const MAX_TRAIL_LENGTH = 500;
+        const HOVER_DISTANCE = 25;
+
+        // Mouse tracking
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            state.mouseX = e.clientX - rect.left;
+            state.mouseY = e.clientY - rect.top;
+
+            // Check for planet hover
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            let hoveredPlanet = null;
+
+            for (let p of planetStates) {
+                const pos = getPosition(p, centerX, centerY);
+                const size = Math.max(3, Math.sqrt(p.size * state.zoom / 10));
+                const distance = Math.hypot(state.mouseX - pos.x, state.mouseY - pos.y);
+
+                if (distance < size + HOVER_DISTANCE) {
+                    hoveredPlanet = p;
+                    break;
+                }
+            }
+
+            state.hoveredPlanet = hoveredPlanet;
+
+            if (hoveredPlanet) {
+                tooltip.classList.add('visible');
+                tooltip.textContent = hoveredPlanet.name;
+                tooltip.style.left = (state.mouseX + 15) + 'px';
+                tooltip.style.top = (state.mouseY - 30) + 'px';
+            } else {
+                tooltip.classList.remove('visible');
+            }
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            state.hoveredPlanet = null;
+            tooltip.classList.remove('visible');
+        });
 
         // Update functions
         function togglePause() {
@@ -441,12 +527,32 @@
             return { x, y };
         }
 
+        // Draw glowing star field background
+        function drawStarfield() {
+            const starCount = 200;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            
+            for (let i = 0; i < starCount; i++) {
+                const x = (i * 12345) % canvas.width;
+                const y = (i * 54321) % canvas.height;
+                const size = Math.sin(state.frameCount * 0.01 + i) * 0.5 + 0.5;
+                ctx.fillRect(x, y, size, size);
+            }
+        }
+
         // Update simulation
         function update() {
             if (!state.paused) {
                 planetStates.forEach(p => {
                     p.angle += p.speed * state.speed;
                     p.angle %= 360;
+
+                    // Update glow for hovered planet
+                    if (p === state.hoveredPlanet) {
+                        p.glow = Math.min(1, p.glow + 0.15);
+                    } else {
+                        p.glow = Math.max(0, p.glow - 0.1);
+                    }
 
                     if (state.showTrails) {
                         const centerX = canvas.width / 2;
@@ -462,26 +568,55 @@
             }
         }
 
-        // Render simulation
+        // Render simulation with enhanced quality
         function render() {
             const centerX = canvas.width / 2;
             const centerY = canvas.height / 2;
 
-            // Clear canvas
-            ctx.fillStyle = '#000000';
+            // Create gradient background
+            const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, Math.max(canvas.width, canvas.height));
+            gradient.addColorStop(0, '#0a0a15');
+            gradient.addColorStop(0.5, '#0a0e27');
+            gradient.addColorStop(1, '#000000');
+            ctx.fillStyle = gradient;
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            // Draw orbits
-            ctx.strokeStyle = '#404060';
+            // Draw stars
+            drawStarfield();
+
+            // Draw orbital grid
+            ctx.strokeStyle = 'rgba(100, 100, 150, 0.15)';
+            ctx.lineWidth = 0.5;
+            for (let i = 0; i < 5; i++) {
+                const r = (i + 1) * (canvas.width / 10);
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, r, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Draw orbits with gradient
             ctx.lineWidth = 1;
             planetStates.forEach(p => {
                 const radius = p.distance * state.zoom;
+                const gradient = ctx.createLinearGradient(centerX - radius, centerY, centerX + radius, centerY);
+                gradient.addColorStop(0, 'rgba(100, 100, 150, 0)');
+                gradient.addColorStop(0.5, 'rgba(100, 100, 150, 0.3)');
+                gradient.addColorStop(1, 'rgba(100, 100, 150, 0)');
+                ctx.strokeStyle = gradient;
                 ctx.beginPath();
                 ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
                 ctx.stroke();
             });
 
-            // Draw sun
+            // Draw sun with enhanced glow
+            const sunGradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, SUN_SIZE + 15);
+            sunGradient.addColorStop(0, '#ffff99');
+            sunGradient.addColorStop(0.4, '#ffff00');
+            sunGradient.addColorStop(1, 'rgba(255, 255, 0, 0)');
+            ctx.fillStyle = sunGradient;
+            ctx.fillRect(centerX - SUN_SIZE - 15, centerY - SUN_SIZE - 15, 
+                         (SUN_SIZE + 15) * 2, (SUN_SIZE + 15) * 2);
+
             ctx.fillStyle = '#ffff00';
             ctx.beginPath();
             ctx.arc(centerX, centerY, SUN_SIZE, 0, Math.PI * 2);
@@ -493,44 +628,67 @@
             ctx.arc(centerX, centerY, SUN_SIZE + 5, 0, Math.PI * 2);
             ctx.stroke();
 
-            // Draw trails
+            // Draw trails with gradient fade
             if (state.showTrails) {
                 planetStates.forEach(p => {
                     if (p.trail.length > 1) {
-                        ctx.strokeStyle = p.color;
-                        ctx.lineWidth = 1;
-                        ctx.globalAlpha = 0.5;
-                        ctx.beginPath();
-                        ctx.moveTo(p.trail[0].x, p.trail[0].y);
-                        for (let i = 1; i < p.trail.length; i++) {
-                            ctx.lineTo(p.trail[i].x, p.trail[i].y);
+                        ctx.lineWidth = 1.5;
+                        for (let i = 0; i < p.trail.length - 1; i++) {
+                            const alpha = (i / p.trail.length) * 0.6;
+                            ctx.strokeStyle = p.color.replace(')', `, ${alpha})`).replace('rgb', 'rgba');
+                            ctx.beginPath();
+                            ctx.moveTo(p.trail[i].x, p.trail[i].y);
+                            ctx.lineTo(p.trail[i + 1].x, p.trail[i + 1].y);
+                            ctx.stroke();
                         }
-                        ctx.stroke();
-                        ctx.globalAlpha = 1.0;
                     }
                 });
             }
 
-            // Draw planets
+            // Draw planets with advanced effects
             planetStates.forEach(p => {
                 const pos = getPosition(p, centerX, centerY);
                 const size = Math.max(3, Math.sqrt(p.size * state.zoom / 10));
 
+                // Draw planet shadow
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+                ctx.beginPath();
+                ctx.arc(pos.x + size * 0.3, pos.y + size * 0.3, size * 0.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Draw enhanced glow based on hover
+                if (p.glow > 0) {
+                    for (let i = 3; i > 0; i--) {
+                        const glowSize = size + (i * 4) * p.glow;
+                        ctx.fillStyle = p.color.replace(')', `, ${0.15 * (1 - i / 4) * p.glow})`).replace('rgb', 'rgba');
+                        ctx.beginPath();
+                        ctx.arc(pos.x, pos.y, glowSize, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                // Draw planet
                 ctx.fillStyle = p.color;
                 ctx.beginPath();
                 ctx.arc(pos.x, pos.y, size, 0, Math.PI * 2);
                 ctx.fill();
 
-                // Glow effect
+                // Enhanced glow effect for inner planets
                 if (p.distance < 3) {
                     ctx.strokeStyle = p.color;
-                    ctx.lineWidth = 1;
-                    ctx.globalAlpha = 0.5;
+                    ctx.lineWidth = 1.5;
+                    ctx.globalAlpha = 0.6;
                     ctx.beginPath();
                     ctx.arc(pos.x, pos.y, size + 3, 0, Math.PI * 2);
                     ctx.stroke();
                     ctx.globalAlpha = 1.0;
                 }
+
+                // Draw highlight on planet surface
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+                ctx.beginPath();
+                ctx.arc(pos.x - size * 0.3, pos.y - size * 0.3, size * 0.4, 0, Math.PI * 2);
+                ctx.fill();
             });
 
             // Update info
@@ -549,18 +707,26 @@
             `).join('');
         }
 
-        // Animation loop
-        function animate() {
+        // Animation loop with adaptive timing
+        let lastFrameTime = 0;
+        let frameCount = 0;
+        
+        function animate(currentTime) {
+            const deltaTime = currentTime - lastFrameTime;
+            lastFrameTime = currentTime;
+
             update();
             render();
 
             // Calculate FPS
+            frameCount++;
             const now = Date.now();
             const delta = now - state.lastTime;
             if (delta >= 1000) {
-                state.fps = Math.round(1000 / delta);
+                state.fps = frameCount;
                 document.getElementById('fpsValue').textContent = state.fps;
                 state.lastTime = now;
+                frameCount = 0;
             }
 
             requestAnimationFrame(animate);
@@ -577,7 +743,7 @@
         resizeCanvas();
 
         // Start animation
-        animate();
+        animate(0);
     </script>
 </body>
 </html>
